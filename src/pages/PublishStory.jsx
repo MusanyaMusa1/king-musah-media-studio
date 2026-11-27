@@ -79,7 +79,6 @@ export default function PublishStory() {
   const [publishing, setPublishing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [isLive, setIsLive] = useState(false)
-  const [manualDestinations, setManualDestinations] = useState(['linkedin', 'facebook', 'x'])
   const [loadingDraft, setLoadingDraft] = useState(!!id)
   const [errors, setErrors] = useState({})
   const [notice, setNotice] = useState('')
@@ -88,6 +87,10 @@ export default function PublishStory() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState(null)
   const [showLibrary, setShowLibrary] = useState(false)
   const [libraryUrl, setLibraryUrl] = useState(null)
+  // Where a NEW story is shared besides the website. A story written by a person goes everywhere by default;
+  // an automatic story goes to the website only. Either way, the editor can change it before publishing.
+  const [destinations, setDestinations] = useState(['linkedin', 'facebook', 'x', 'telegram'])
+  const [isAutomated, setIsAutomated] = useState(false)
 
   const [showAi, setShowAi] = useState(false)
   const [aiNotes, setAiNotes] = useState('')
@@ -118,6 +121,8 @@ export default function PublishStory() {
           video_url: data.video_url || '',
         })
         setIsLive(!!data.published_at)
+        setIsAutomated(data.is_automated === true)
+        if (data.is_automated === true && !data.published_at) setDestinations([])
       } else {
         setNotice("Couldn't load that draft. It may have been deleted.")
       }
@@ -229,6 +234,8 @@ export default function PublishStory() {
 
     let error, draftId = id
     if (id) {
+      // Every save by a person is recorded as a human edit, so an automatic story that someone has worked on
+      // is never published by Auto Publish behind their back.
       ;({ error } = await supabase.from('drafts').update({ ...payload, human_modified_at: new Date().toISOString() }).eq('id', id))
     } else {
       const result = await supabase.from('drafts').insert({ ...payload, created_by: user?.id }).select('id').single()
@@ -294,14 +301,14 @@ export default function PublishStory() {
     // never for edits to something already live.
     let shareProblem = ''
     let shareDelay = 0
-    if (!isLive && manualDestinations.length > 0) {
-      setNotice('Published! Sharing to selected social destinations…')
+    if (!isLive && destinations.length > 0) {
+      setNotice('Published! Sharing to social media…')
       setNoticeType('success')
       setPublishing(true) // keeps the button locked so nobody double-clicks and double-posts
 
       try {
         const { data: shareData, error: shareError } = await supabase.functions.invoke('share-to-buffer', {
-          body: { title: form.title, excerpt: form.excerpt, slug: slugify(form.title), channels: manualDestinations },
+          body: { title: form.title, excerpt: form.excerpt, slug: slugify(form.title), channels: destinations },
         })
         if (shareError) {
           shareProblem = 'social sharing could not be reached.'
@@ -528,13 +535,6 @@ export default function PublishStory() {
           />
         </Field>
 
-        {!isLive && (
-          <div className="border border-line rounded-lg p-4 space-y-2">
-            <h2 className="text-sm font-medium">Publication destinations</h2>
-            <PublicationDestinations value={manualDestinations} onChange={setManualDestinations} />
-          </div>
-        )}
-
         <Field label="Story body" hint="One paragraph per line. Select text and click Bold to emphasize a word or lead-in phrase." error={errors.content}>
           <div className="flex items-center gap-1 mb-1.5">
             <button
@@ -646,6 +646,18 @@ export default function PublishStory() {
           />
         </Field>
       </div>
+
+      {!isLive && (
+        <div className="mt-8 border border-line rounded-lg p-4">
+          <div className="text-sm font-medium mb-2">Where should this go?</div>
+          <PublicationDestinations value={destinations} onChange={setDestinations} disabled={publishing} />
+          <p className="text-xs text-text-faint mt-2">
+            {isAutomated
+              ? 'This is an automatic story, so by default it goes to the website only. Tick a channel if you also want it posted there.'
+              : 'Everything is ticked by default. Untick a channel to keep this story off it, for example when adding an older story to the website.'}
+          </p>
+        </div>
+      )}
 
       <div className="flex items-center gap-3 mt-8">
         <button
