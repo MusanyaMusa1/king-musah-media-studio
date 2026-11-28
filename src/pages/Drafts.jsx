@@ -12,6 +12,27 @@ const STATUS_STYLES = {
   archived: 'bg-white/5 text-text-faint',
 }
 
+// Uganda is UTC+3 all year. A schedule is always chosen and shown in Uganda time, whatever time zone the device is set to.
+const EAT_MS = 3 * 3600e3
+const eatParts = (ms) => {
+  const t = new Date(ms + EAT_MS).toISOString()
+  return { date: t.slice(0, 10), time: t.slice(11, 16) }
+}
+const eatToIso = (date, time) => new Date(`${date}T${time}:00+03:00`).toISOString()
+const showEat = (ms) =>
+  new Date(ms).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+const showEatShort = (ms) =>
+  new Date(ms).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+function schedulePresets() {
+  const now = Date.now()
+  const today = eatParts(now).date
+  const tomorrow = eatParts(now + 86400e3).date
+  const list = [{ label: 'In 1 hour', ...eatParts(now + 3600e3) }]
+  if (new Date(`${today}T18:00:00+03:00`).getTime() > now + 60e3) list.push({ label: 'Today 18:00', date: today, time: '18:00' })
+  for (const time of ['07:00', '12:00', '18:00']) list.push({ label: `Tomorrow ${time}`, date: tomorrow, time })
+  return list
+}
+
 const FILTERS = ['all', 'draft', 'submitted', 'approved', 'published']
 
 const CHUNK = 50
@@ -42,7 +63,16 @@ export default function Drafts() {
   const [selected, setSelected] = useState([])
   const [deleting, setDeleting] = useState(false)
   const [scheduleDraftId, setScheduleDraftId] = useState(null)
-  const [scheduleAt, setScheduleAt] = useState('')
+  const [scheduleDate, setScheduleDate] = useState('')
+  const [scheduleTime, setScheduleTime] = useState('')
+  const scheduleAt = scheduleDate && scheduleTime ? `${scheduleDate}T${scheduleTime}` : ''
+  const scheduleMs = scheduleAt ? new Date(`${scheduleAt}:00+03:00`).getTime() : NaN
+  const schedulePast = Number.isFinite(scheduleMs) && scheduleMs <= Date.now()
+  function setScheduleFrom(iso) {
+    const p = eatParts(iso ? new Date(iso).getTime() : Date.now() + 3600e3)
+    setScheduleDate(p.date)
+    setScheduleTime(p.time)
+  }
   const [scheduleBusy, setScheduleBusy] = useState(false)
   // Where a story goes besides the website. A story written by a person starts with every channel ticked;
   // an automatic story starts with none (website only). The editor can change it for each story.
@@ -150,23 +180,22 @@ export default function Drafts() {
       return
     }
     await notify(item.created_by, `Your story "${item.title}" has been approved for scheduled publication. It has not been published yet.`, 'success', `/publish/${item.id}`)
-    setNotice(`"${item.title}" is approved for scheduling. It has not been published.`)
+    setNotice(`"${item.title}" is approved for scheduling. It has not been published. Choose below when it should go live.`)
     setReviewingId(null)
+    setFilter('approved') // so the story is visible, with its picker open
+    setScheduleDraftId(item.id)
+    setScheduleFrom(null)
+    setScheduleDestinations(item.is_automated ? ['website'] : scheduleDefaults)
     await load()
   }
 
-  function localDateTimeValue(value) {
-    const date = value ? new Date(value) : new Date(Date.now() + 60 * 60 * 1000)
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    return local.toISOString().slice(0, 16)
-  }
-
   async function saveSchedule(item) {
-    if (!scheduleAt) return showBad('Choose a date and time for publication.')
+    if (!scheduleAt) return showBad('Choose a date and a time for publication.')
+    if (schedulePast) return showBad('That time has already passed. Choose a time in the future.')
     setScheduleBusy(true)
     setNotice('')
     const { data, error } = await supabase.functions.invoke('manage-publication-schedule', {
-      body: { draftId: item.id, scheduledAt: new Date(scheduleAt).toISOString(), destinations: scheduleDestinations },
+      body: { draftId: item.id, scheduledAt: eatToIso(scheduleDate, scheduleTime), destinations: scheduleDestinations },
     })
     setScheduleBusy(false)
     if (error || data?.error) {
@@ -177,8 +206,9 @@ export default function Drafts() {
       return showBad(message)
     }
     setScheduleDraftId(null)
-    setScheduleAt('')
-    setNotice(`Scheduled “${item.title}” for ${new Date(data.scheduledAt).toLocaleString()}.`)
+    setScheduleDate('')
+    setScheduleTime('')
+    setNotice(`Scheduled “${item.title}” to go live on ${showEat(new Date(data.scheduledAt || eatToIso(scheduleDate, scheduleTime)).getTime())} (Uganda time).`)
     await load()
   }
 
@@ -388,6 +418,12 @@ export default function Drafts() {
                   {item.review_comment && item.status === 'draft' && (
                     <div className="text-xs text-amber mt-1">↩ {item.review_comment}</div>
                   )}
+                  {item.scheduled_publish_at && !item.published_at && (
+                    <div className="text-xs text-wire mt-1">⏰ Goes live {showEatShort(new Date(item.scheduled_publish_at).getTime())} (Uganda time)</div>
+                  )}
+                  {item.status === 'approved' && !item.scheduled_publish_at && !item.published_at && (
+                    <div className="text-xs text-amber mt-1">Approved, but it has no publication time yet. Press Schedule to choose one.</div>
+                  )}
                 </Link>
                 <div className="flex items-center gap-2 shrink-0 ml-3">
                   <span
@@ -416,7 +452,7 @@ export default function Drafts() {
                     <button
                       onClick={() => {
                         setScheduleDraftId(scheduleDraftId === item.id ? null : item.id)
-                        setScheduleAt(localDateTimeValue(item.scheduled_publish_at))
+                        setScheduleFrom(item.scheduled_publish_at)
                         // Start from what was saved for THIS story; otherwise from the default (website only for an automatic story).
                         setScheduleDestinations(
                           Array.isArray(item.scheduled_destinations) && item.scheduled_destinations.length
@@ -449,8 +485,19 @@ export default function Drafts() {
               {scheduleDraftId === item.id && (
                 <div className="px-4 pb-4 bg-white/[0.02] space-y-3">
                   <div>
-                    <label className="block text-xs text-text-faint mb-1.5">Publication date and time (your local time)</label>
-                    <input type="datetime-local" min={localDateTimeValue(new Date(Date.now() + 60_000).toISOString())} value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} className="bg-paper border border-line rounded-md px-3 py-2 text-sm" />
+                    <div className="text-xs text-text-faint mb-1.5">When should it go live? (Uganda time)</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input type="date" aria-label="Publication date" min={eatParts(Date.now()).date} value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} className="bg-paper border border-line rounded-md px-3 py-2 text-sm outline-none focus:border-red" />
+                      <input type="time" aria-label="Publication time" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} className="bg-paper border border-line rounded-md px-3 py-2 text-sm outline-none focus:border-red" />
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {schedulePresets().map((p) => (
+                        <button key={p.label} type="button" onClick={() => { setScheduleDate(p.date); setScheduleTime(p.time) }} className="text-xs border border-line hover:border-text-faint px-2.5 py-1 rounded-full transition-colors">{p.label}</button>
+                      ))}
+                    </div>
+                    <div className={`text-xs mt-2 ${schedulePast ? 'text-red' : 'text-wire'}`}>
+                      {!scheduleAt ? 'Choose a date and a time.' : schedulePast ? 'That time has already passed. Choose a time in the future.' : `This story will go live on ${showEat(scheduleMs)} (Uganda time).`}
+                    </div>
                   </div>
                   <div className="text-xs text-text-soft">Choose where this story should be published. Website is required; social destinations use the connected Buffer channels.</div>
                   <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
@@ -460,7 +507,7 @@ export default function Drafts() {
                     ))}
                   </div>
                   <div className="flex gap-2">
-                    <button onClick={() => saveSchedule(item)} disabled={scheduleBusy || !scheduleAt} className="text-xs bg-wire/15 text-wire hover:bg-wire/25 px-3 py-1.5 rounded-md disabled:opacity-50">{scheduleBusy ? 'Saving…' : 'Save schedule'}</button>
+                    <button onClick={() => saveSchedule(item)} disabled={scheduleBusy || !scheduleAt || schedulePast} className="text-xs bg-wire/15 text-wire hover:bg-wire/25 px-3 py-1.5 rounded-md disabled:opacity-50">{scheduleBusy ? 'Saving…' : 'Save schedule'}</button>
                     <button onClick={() => setScheduleDraftId(null)} disabled={scheduleBusy} className="text-xs border border-line px-3 py-1.5 rounded-md">Close</button>
                   </div>
                 </div>
@@ -485,7 +532,7 @@ export default function Drafts() {
                       disabled={busy}
                       className="text-xs border border-wire/40 text-wire hover:bg-wire/10 px-3 py-1.5 rounded-md transition-colors disabled:opacity-50"
                     >
-                      {busy ? 'Working…' : 'Approve for Scheduling'}
+                      {busy ? 'Working…' : 'Approve & choose date and time'}
                     </button>
                   </div>
                   <textarea
