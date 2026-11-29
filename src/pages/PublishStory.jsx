@@ -64,6 +64,12 @@ const emptyForm = {
   excerpt: '',
   image_alt: '',
   library_image: '',
+  image_source_url: '',
+  image_credit: '',
+  image_credit_url: '',
+  image_license: '',
+  image_license_url: '',
+  image_is_illustrative: false,
   content: '',
   tags: '',
   video_url: '',
@@ -91,6 +97,7 @@ export default function PublishStory() {
   // an automatic story goes to the website only. Either way, the editor can change it before publishing.
   const [destinations, setDestinations] = useState(['linkedin', 'facebook', 'x', 'telegram'])
   const [isAutomated, setIsAutomated] = useState(false)
+  const [pictureColumns, setPictureColumns] = useState(false)
 
   const [showAi, setShowAi] = useState(false)
   const [aiNotes, setAiNotes] = useState('')
@@ -116,12 +123,19 @@ export default function PublishStory() {
           excerpt: data.excerpt || '',
           image_alt: data.image_alt || '',
           library_image: data.library_image || '',
+          image_source_url: data.image_source_url || '',
+          image_credit: data.image_credit || '',
+          image_credit_url: data.image_credit_url || '',
+          image_license: data.image_license || '',
+          image_license_url: data.image_license_url || '',
+          image_is_illustrative: data.image_is_illustrative === true,
           content: data.content || '',
           tags: (data.tags || []).join(', '),
           video_url: data.video_url || '',
         })
         setIsLive(!!data.published_at)
         setIsAutomated(data.is_automated === true)
+        setPictureColumns('image_credit' in data) // false until the picture-credit database update has been run
         if (data.is_automated === true && !data.published_at) setDestinations([])
       } else {
         setNotice("Couldn't load that draft. It may have been deleted.")
@@ -206,6 +220,11 @@ export default function PublishStory() {
     setNoticeType('info')
   }
 
+  // An editor's own photo (an upload or a Media Library choice) replaces the automatically chosen picture and its credit.
+  function clearAutoPicture() {
+    setForm((f) => (f.image_source_url ? { ...f, image_source_url: '', image_credit: '', image_credit_url: '', image_license: '', image_license_url: '', image_is_illustrative: false } : f))
+  }
+
   async function saveDraft(status) {
     if (status !== 'draft' && !validate()) return null
     setSaving(true)
@@ -232,16 +251,36 @@ export default function PublishStory() {
       status,
     }
 
-    let error, draftId = id
-    if (id) {
-      // Every save by a person is recorded as a human edit, so an automatic story that someone has worked on
-      // is never published by Auto Publish behind their back.
-      ;({ error } = await supabase.from('drafts').update({ ...payload, human_modified_at: new Date().toISOString() }).eq('id', id))
-    } else {
-      const result = await supabase.from('drafts').insert({ ...payload, created_by: user?.id }).select('id').single()
-      error = result.error
-      draftId = result.data?.id
+    // The picture and its credit. They are only sent when the database has columns for them (or when the editor has
+    // typed a credit), so nothing breaks before the picture-credit database update has been run.
+    const pictureFields = {
+      image_source_url: form.image_source_url || null,
+      image_credit: form.image_credit.trim() || null,
+      image_credit_url: form.image_credit_url.trim() || null,
+      image_license: form.image_license.trim() || null,
+      image_license_url: form.image_license_url.trim() || null,
+      image_is_illustrative: !!form.image_is_illustrative,
     }
+    const includePictures = pictureColumns || !!(form.image_credit.trim() || form.image_source_url)
+    let pictureNote = ''
+
+    async function write(p) {
+      if (id) {
+        // Every save by a person is recorded as a human edit, so an automatic story that someone has worked on
+        // is never published by Auto Publish behind their back.
+        return await supabase.from('drafts').update({ ...p, human_modified_at: new Date().toISOString() }).eq('id', id)
+      }
+      return await supabase.from('drafts').insert({ ...p, created_by: user?.id }).select('id').single()
+    }
+
+    let result = await write(includePictures ? { ...payload, ...pictureFields } : payload)
+    if (result.error && includePictures && /column|schema cache/i.test(result.error.message || '')) {
+      result = await write(payload)
+      if (!result.error) pictureNote = ' The picture credit was not saved, because the database update for picture credits has not been run yet.'
+    }
+    const error = result.error
+    let draftId = id
+    if (!id) draftId = result.data?.id
     setSaving(false)
 
     if (error) {
@@ -251,7 +290,7 @@ export default function PublishStory() {
     }
 
     if (status === 'draft') {
-      setNotice('Saved as a draft.')
+      setNotice(`Saved as a draft.${pictureNote}`)
       setNoticeType('info')
     }
 
@@ -595,6 +634,7 @@ export default function PublishStory() {
                 if (file) {
                   update('library_image', '') // a new upload replaces any library choice
                   setLibraryUrl(null)
+                  clearAutoPicture()
                 }
               }}
               className="text-sm text-text-soft file:mr-3 file:py-2 file:px-3 file:rounded-md file:border file:border-line file:bg-paper-2 file:text-text file:text-xs file:cursor-pointer"
@@ -631,7 +671,46 @@ export default function PublishStory() {
           {imagePreviewUrl && (
             <img src={imagePreviewUrl} alt="" className="mt-3 rounded-md max-h-48 object-cover" />
           )}
+
+          {form.image_source_url && !imageFile && !form.library_image && (
+            <div className="mt-3 border border-line rounded-md p-3" data-testid="auto-picture">
+              <div className="text-xs text-text-faint mb-2">A free-licence picture was chosen automatically. It is added to the story when it is published, with the credit below.</div>
+              <img src={form.image_source_url} alt="" referrerPolicy="no-referrer" className="rounded-md max-h-48 object-cover" />
+              <button
+                type="button"
+                onClick={() => setForm((f) => ({ ...f, image_source_url: '', image_credit: '', image_credit_url: '', image_license: '', image_license_url: '', image_is_illustrative: false }))}
+                className="mt-2 text-xs border border-line hover:border-red hover:text-red px-3 py-1.5 rounded-md transition-colors"
+              >
+                Remove this picture
+              </button>
+            </div>
+          )}
         </Field>
+
+        <div className="border border-line rounded-lg p-4 space-y-3">
+          <div className="text-sm font-medium">Photo credit</div>
+          <p className="text-xs text-text-faint">Shown in small print under the photo. Always credit a photographer when the licence asks for it.</p>
+          <input
+            type="text"
+            value={form.image_credit}
+            onChange={(e) => update('image_credit', e.target.value)}
+            maxLength={200}
+            className={inputClass()}
+            placeholder="e.g. Jane Doe / Wikimedia Commons"
+            aria-label="Photo credit"
+          />
+          <div className="grid sm:grid-cols-2 gap-3">
+            <input type="url" value={form.image_credit_url} onChange={(e) => update('image_credit_url', e.target.value)} className={inputClass()} placeholder="Link to the photo page (https://…)" aria-label="Photo credit link" />
+            <input type="text" value={form.image_license} onChange={(e) => update('image_license', e.target.value)} maxLength={60} className={inputClass()} placeholder="Licence, e.g. CC BY 4.0" aria-label="Photo licence" />
+          </div>
+          <label className="flex items-start gap-2 text-sm cursor-pointer">
+            <input type="checkbox" checked={!!form.image_is_illustrative} onChange={(e) => update('image_is_illustrative', e.target.checked)} className="mt-1 accent-red" />
+            <span>
+              Illustrative image
+              <span className="block text-xs text-text-faint">Tick this when the picture is a general illustration and does not show the actual event. The site says so under the photo.</span>
+            </span>
+          </label>
+        </div>
 
         <Field
           label="Video (optional)"
@@ -706,6 +785,7 @@ export default function PublishStory() {
         <LibraryPicker
           onClose={() => setShowLibrary(false)}
           onPick={(img) => {
+            clearAutoPicture()
             update('library_image', img.name)
             setLibraryUrl(img.url)
             setImageFile(null) // a library choice replaces any upload
