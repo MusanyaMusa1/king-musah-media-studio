@@ -259,10 +259,26 @@ export default function Drafts() {
         .delete()
         .in('id', ids.slice(i, i + CHUNK))
         .select('id')
-      if (error) return { removed, error: error.message }
+      if (error) {
+        await forgetPictures(removed)
+        return { removed, error: error.message }
+      }
       removed.push(...(data || []).map((r) => r.id))
     }
+    await forgetPictures(removed)
     return { removed, error: null }
+  }
+
+  // A deleted draft must not leave its attached photo behind in storage.
+  async function forgetPictures(deletedIds) {
+    const paths = items.filter((d) => deletedIds.includes(d.id) && d.image_storage_path).map((d) => d.image_storage_path)
+    if (paths.length && supabase.storage) {
+      try {
+        await supabase.storage.from('draft-pictures').remove(paths)
+      } catch {
+        // A leftover file is harmless; the delete itself already worked.
+      }
+    }
   }
 
   async function deleteDrafts(list, question) {
