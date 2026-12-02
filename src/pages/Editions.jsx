@@ -27,6 +27,34 @@ const fromEatInput = (text) => new Date(`${text}:00+03:00`).toISOString()
 const showWhen = (iso) =>
   iso ? new Date(iso).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not set'
 
+// The site's public list of stories (the same one the weekly and monthly drafts are built from).
+const SITE = 'https://kmvtechug.app/media'
+const SECTION_TITLES = { news: 'Uganda News', politics: 'Politics', business: 'Business', international: 'International', sports: 'Sports', entertainment: 'Entertainment' }
+const SECTION_ORDER = Object.keys(SECTION_TITLES)
+const sectionRank = (key) => (SECTION_ORDER.indexOf(key) === -1 ? 100 : SECTION_ORDER.indexOf(key))
+
+function trimText(text, max) {
+  const t = String(text || '').trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max)
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), 40)).replace(/[\s.,;:]+$/, '') + '…'
+}
+
+// One story from the site's list, in the shape an edition uses. A photo address is only accepted when it is a
+// plain file path inside the site, so a bad list can never put another website's picture in an email.
+function storyToItem(s) {
+  const path = String(s.i || '')
+  return {
+    slug: String(s.s),
+    title: String(s.t || ''),
+    excerpt: trimText(s.e, 220),
+    image: /^assets\/[A-Za-z0-9._/-]+$/.test(path) && !path.includes('..') ? `${SITE}/${path}` : '',
+    author: String(s.a || ''),
+    date: String(s.d || ''),
+    category: String(s.c || ''),
+  }
+}
+
 const norm = (c) => ({
   editorsNote: c?.editorsNote || '',
   lead: c?.lead || null,
@@ -52,6 +80,9 @@ export default function Editions() {
   const [content, setContent] = useState(norm())
   const [when, setWhen] = useState('')
   const [preview, setPreview] = useState(null)
+
+  const [picker, setPicker] = useState(null) // null (closed) or { loading, error, stories }
+  const [pickerSearch, setPickerSearch] = useState('')
 
   const issue = issues.find((i) => i.id === openId) || null
   const locked = !!issue && issue.status !== 'draft'
@@ -143,6 +174,36 @@ export default function Editions() {
     if (error || !data || data.length === 0) return setNotice({ bad: true, text: "Couldn't take it back. It may have started sending already." })
     setIssues((prev) => prev.map((i) => (i.id === issue.id ? { ...i, status: 'draft' } : i)))
     setNotice({ bad: false, text: 'Back to a draft. Nothing will be sent until you approve it again.' })
+  }
+
+  // ---------------- choosing stories from the whole site
+  async function openPicker() {
+    setPickerSearch('')
+    setPicker({ loading: true, error: '', stories: [] })
+    try {
+      const res = await fetch(`${SITE}/edition-feed.json?t=${Date.now()}`)
+      if (!res.ok) throw new Error(`status ${res.status}`)
+      const list = await res.json()
+      if (!Array.isArray(list)) throw new Error('unexpected format')
+      setPicker({ loading: false, error: '', stories: list.filter((x) => x && typeof x.s === 'string' && typeof x.t === 'string') })
+    } catch {
+      setPicker({ loading: false, error: "Couldn't load the stories from the site right now. Please try again in a moment.", stories: [] })
+    }
+  }
+
+  function addStory(story) {
+    const item = storyToItem(story)
+    setContent((c) => {
+      const included = new Set([c.lead?.slug, ...c.sections.flatMap((x) => (x.items || []).map((i) => i.slug)), ...c.luganda.map((i) => i.slug)])
+      if (included.has(item.slug)) return c
+      if (!c.lead) return { ...c, lead: item } // the first story added to an edition with no lead becomes the lead
+      if (story.l === 'lg') return { ...c, luganda: [...c.luganda, item] }
+      const index = c.sections.findIndex((x) => x.key === story.c)
+      if (index >= 0) return { ...c, sections: c.sections.map((x, i) => (i === index ? { ...x, items: [...(x.items || []), item] } : x)) }
+      const key = story.c || 'more'
+      const title = SECTION_TITLES[key] || (key === 'more' ? 'More stories' : key.charAt(0).toUpperCase() + key.slice(1))
+      return { ...c, sections: [...c.sections, { key, title, items: [item] }].sort((a, b) => sectionRank(a.key) - sectionRank(b.key)) }
+    })
   }
 
   async function refreshStories() {
@@ -330,9 +391,14 @@ export default function Editions() {
           <div className="flex items-center justify-between mb-2">
             <h2 className="font-display text-lg">Stories ({countStories(content)})</h2>
             {issue.status === 'draft' && (
-              <button onClick={refreshStories} disabled={!!busy} className="text-xs border border-line hover:border-text-faint px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
-                Refresh from the website
-              </button>
+              <div className="flex gap-2">
+                <button onClick={openPicker} disabled={!!busy} className="text-xs border border-line hover:border-text-faint px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
+                  + Add a story
+                </button>
+                <button onClick={refreshStories} disabled={!!busy} className="text-xs border border-line hover:border-text-faint px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
+                  Refresh from the website
+                </button>
+              </div>
             )}
           </div>
 
@@ -377,6 +443,45 @@ export default function Editions() {
           </>
         )}
       </div>
+
+      {picker && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50" onClick={() => setPicker(null)}>
+          <div className="bg-ink border border-line rounded-lg max-w-2xl w-full max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+              <span className="text-sm">Add stories from the site</span>
+              <button onClick={() => setPicker(null)} className="text-sm text-text-faint hover:text-white">Done</button>
+            </div>
+            <div className="px-4 py-3 border-b border-line">
+              <input type="search" value={pickerSearch} onChange={(e) => setPickerSearch(e.target.value)} placeholder="Search by headline, section or author" aria-label="Search stories" className={INPUT} />
+            </div>
+            <div className="overflow-y-auto flex-1 px-4 py-2">
+              {picker.loading && <p className="text-sm text-text-faint py-4">Loading the site's stories…</p>}
+              {picker.error && <p className="text-sm text-red py-4" role="alert">{picker.error}</p>}
+              {!picker.loading && !picker.error && (() => {
+                const included = new Set([content.lead?.slug, ...content.sections.flatMap((x) => (x.items || []).map((i) => i.slug)), ...content.luganda.map((i) => i.slug)])
+                const needle = pickerSearch.trim().toLowerCase()
+                const available = picker.stories.filter((x) => !included.has(x.s))
+                const shown = available.filter((x) => !needle || `${x.t} ${x.c} ${x.a}`.toLowerCase().includes(needle)).slice(0, 150)
+                if (available.length === 0) return <p className="text-sm text-text-faint py-4">Every story from the site is already in this edition.</p>
+                if (shown.length === 0) return <p className="text-sm text-text-faint py-4">No story matches that search.</p>
+                return (
+                  <ul className="divide-y divide-line">
+                    {shown.map((x) => (
+                      <li key={x.s} className="flex items-center gap-3 py-2.5">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-sm truncate">{x.t}</div>
+                          <div className="text-xs text-text-faint">{[x.l === 'lg' ? 'Luganda' : SECTION_TITLES[x.c] || x.c, x.d, x.a].filter(Boolean).join(' · ')}</div>
+                        </div>
+                        <button onClick={() => addStory(x)} aria-label={`Add ${x.t}`} className="shrink-0 text-xs border border-line hover:border-text-faint px-3 py-1.5 rounded-md transition-colors">Add</button>
+                      </li>
+                    ))}
+                  </ul>
+                )
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
 
       {preview && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50" onClick={() => setPreview(null)}>
