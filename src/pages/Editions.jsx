@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../contexts/AuthContext'
 
 const STATUS = {
-  draft: ['Draft', 'bg-white/10 text-text-soft'],
+  draft: ['Draft', 'bg-text/10 text-text-soft'],
   approved: ['Approved', 'bg-amber/15 text-amber'],
   sending: ['Sending', 'bg-amber/15 text-amber'],
   sent: ['Sent', 'bg-wire/15 text-wire'],
@@ -83,6 +83,8 @@ export default function Editions() {
 
   const [picker, setPicker] = useState(null) // null (closed) or { loading, error, stories }
   const [pickerSearch, setPickerSearch] = useState('')
+  const [pickerAllDates, setPickerAllDates] = useState(false) // false = only stories from this edition's own dates
+  const [startEmpty, setStartEmpty] = useState(false)
 
   const issue = issues.find((i) => i.id === openId) || null
   const locked = !!issue && issue.status !== 'draft'
@@ -130,7 +132,12 @@ export default function Editions() {
     if (r.error) return setNotice({ bad: true, text: r.error })
     // Open the draft we were just handed (even if the list has not caught up yet), THEN say what happened.
     // (Opening an edition clears the message, so the message must come last.)
-    const made = r.data.issue
+    let made = r.data.issue
+    if (startEmpty && !r.data.exists) {
+      const empty = { ...norm(made.content), lead: null, sections: [], luganda: [] }
+      const emptied = await supabase.from('newsletter_issues').update({ content: empty }).eq('id', made.id).select('id')
+      if (!emptied.error && emptied.data && emptied.data.length) made = { ...made, content: empty }
+    }
     setIssues((prev) => (prev.some((i) => i.id === made.id) ? prev : [made, ...prev]))
     open(made)
     setNotice({ bad: false, text: r.data.exists ? 'That edition already exists, so it is open for you.' : `Draft created: ${made.title}.` })
@@ -179,6 +186,7 @@ export default function Editions() {
   // ---------------- choosing stories from the whole site
   async function openPicker() {
     setPickerSearch('')
+    setPickerAllDates(false)
     setPicker({ loading: true, error: '', stories: [] })
     try {
       const res = await fetch(`${SITE}/edition-feed.json?t=${Date.now()}`)
@@ -204,6 +212,11 @@ export default function Editions() {
       const title = SECTION_TITLES[key] || (key === 'more' ? 'More stories' : key.charAt(0).toUpperCase() + key.slice(1))
       return { ...c, sections: [...c.sections, { key, title, items: [item] }].sort((a, b) => sectionRank(a.key) - sectionRank(b.key)) }
     })
+  }
+
+  function clearAllStories() {
+    if (!window.confirm('Remove ALL stories from this edition?\n\nYour editor\'s note and analysis are kept. You can then add the stories you want with "+ Add a story".')) return
+    setContent((c) => ({ ...c, lead: null, sections: [], luganda: [] }))
   }
 
   async function refreshStories() {
@@ -292,6 +305,10 @@ export default function Editions() {
           The system prepares a draft on Friday evening (weekly) and on the last day of the month (monthly) and tells you.
           Review it, add your note and analysis, then approve it. <strong>Nothing is ever sent until you approve it.</strong>
         </p>
+        <label className="flex items-center gap-2 text-sm text-text-soft mb-6 cursor-pointer w-fit">
+          <input type="checkbox" checked={startEmpty} onChange={(e) => setStartEmpty(e.target.checked)} className="accent-red" />
+          Start a new draft EMPTY, so I choose every story myself
+        </label>
 
         {notice && <Notice notice={notice} />}
 
@@ -304,7 +321,7 @@ export default function Editions() {
         ) : (
           <div className="border border-line rounded-lg divide-y divide-line">
             {issues.map((i) => (
-              <button key={i.id} onClick={() => open(i)} className="w-full text-left flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-white/5 transition-colors">
+              <button key={i.id} onClick={() => open(i)} className="w-full text-left flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-text/5 transition-colors">
                 <div className="min-w-0 flex-1 basis-64">
                   <div className="text-sm font-medium truncate">{i.title}</div>
                   <div className="text-xs text-text-faint">
@@ -329,7 +346,7 @@ export default function Editions() {
   const frozen = locked || issue.status === 'approved'
   return (
     <div className="max-w-3xl">
-      <button onClick={() => { setOpenId(null); setNotice(null) }} className="text-xs text-text-faint hover:text-white mb-3">
+      <button onClick={() => { setOpenId(null); setNotice(null) }} className="text-xs text-text-faint hover:text-text mb-3">
         ← All editions
       </button>
       <div className="flex flex-wrap items-center gap-3 mb-1">
@@ -395,6 +412,9 @@ export default function Editions() {
                 <button onClick={openPicker} disabled={!!busy} className="text-xs border border-line hover:border-text-faint px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
                   + Add a story
                 </button>
+                <button onClick={clearAllStories} disabled={!!busy || countStories(content) === 0} className="text-xs border border-line hover:border-red hover:text-red px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
+                  Clear all stories
+                </button>
                 <button onClick={refreshStories} disabled={!!busy} className="text-xs border border-line hover:border-text-faint px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
                   Refresh from the website
                 </button>
@@ -449,10 +469,16 @@ export default function Editions() {
           <div className="bg-ink border border-line rounded-lg max-w-2xl w-full max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-4 py-3 border-b border-line">
               <span className="text-sm">Add stories from the site</span>
-              <button onClick={() => setPicker(null)} className="text-sm text-text-faint hover:text-white">Done</button>
+              <button onClick={() => setPicker(null)} className="text-sm text-text-faint hover:text-text">Done</button>
             </div>
-            <div className="px-4 py-3 border-b border-line">
+            <div className="px-4 py-3 border-b border-line space-y-2">
               <input type="search" value={pickerSearch} onChange={(e) => setPickerSearch(e.target.value)} placeholder="Search by headline, section or author" aria-label="Search stories" className={INPUT} />
+              {issue.period_start && issue.period_end && (
+                <label className="flex items-center gap-2 text-xs text-text-soft cursor-pointer w-fit">
+                  <input type="checkbox" checked={pickerAllDates} onChange={(e) => setPickerAllDates(e.target.checked)} className="accent-red" />
+                  Also show stories from other dates (this edition covers {issue.period_start} to {issue.period_end})
+                </label>
+              )}
             </div>
             <div className="overflow-y-auto flex-1 px-4 py-2">
               {picker.loading && <p className="text-sm text-text-faint py-4">Loading the site's stories…</p>}
@@ -460,9 +486,10 @@ export default function Editions() {
               {!picker.loading && !picker.error && (() => {
                 const included = new Set([content.lead?.slug, ...content.sections.flatMap((x) => (x.items || []).map((i) => i.slug)), ...content.luganda.map((i) => i.slug)])
                 const needle = pickerSearch.trim().toLowerCase()
-                const available = picker.stories.filter((x) => !included.has(x.s))
+                const inPeriod = (x) => pickerAllDates || !issue.period_start || !issue.period_end || (String(x.d) >= issue.period_start && String(x.d) <= issue.period_end)
+                const available = picker.stories.filter((x) => !included.has(x.s) && inPeriod(x))
                 const shown = available.filter((x) => !needle || `${x.t} ${x.c} ${x.a}`.toLowerCase().includes(needle)).slice(0, 150)
-                if (available.length === 0) return <p className="text-sm text-text-faint py-4">Every story from the site is already in this edition.</p>
+                if (available.length === 0) return <p className="text-sm text-text-faint py-4">{pickerAllDates || !issue.period_start ? 'Every story from the site is already in this edition.' : 'Every story from this edition\'s dates is already in it. Tick "Also show stories from other dates" to see more.'}</p>
                 if (shown.length === 0) return <p className="text-sm text-text-faint py-4">No story matches that search.</p>
                 return (
                   <ul className="divide-y divide-line">
@@ -488,7 +515,7 @@ export default function Editions() {
           <div className="bg-ink border border-line rounded-lg max-w-2xl w-full max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between px-4 py-3 border-b border-line">
               <span className="text-sm">{preview.variant === 'headlines' ? 'Headlines version (non-paying subscribers)' : 'Full edition (paying subscribers)'}</span>
-              <button onClick={() => setPreview(null)} className="text-sm text-text-faint hover:text-white">Close</button>
+              <button onClick={() => setPreview(null)} className="text-sm text-text-faint hover:text-text">Close</button>
             </div>
             <iframe title="Email preview" sandbox="" srcDoc={preview.html} className="w-full flex-1 bg-white rounded-b-lg" style={{ minHeight: '70vh' }} />
           </div>
@@ -526,8 +553,8 @@ function StoryList({ title, items, editable, onMove, onRemove, onLead }) {
             {editable && (
               <span className="flex items-center gap-1 shrink-0 text-xs">
                 <button onClick={() => onLead(idx)} className="px-2 py-0.5 border border-line rounded hover:border-text-faint" aria-label={`Make ${it.title} the lead`}>Make lead</button>
-                <button onClick={() => onMove(idx, -1)} disabled={idx === 0} className="px-1.5 text-text-faint hover:text-white disabled:opacity-30" aria-label={`Move ${it.title} up`}>↑</button>
-                <button onClick={() => onMove(idx, 1)} disabled={idx === items.length - 1} className="px-1.5 text-text-faint hover:text-white disabled:opacity-30" aria-label={`Move ${it.title} down`}>↓</button>
+                <button onClick={() => onMove(idx, -1)} disabled={idx === 0} className="px-1.5 text-text-faint hover:text-text disabled:opacity-30" aria-label={`Move ${it.title} up`}>↑</button>
+                <button onClick={() => onMove(idx, 1)} disabled={idx === items.length - 1} className="px-1.5 text-text-faint hover:text-text disabled:opacity-30" aria-label={`Move ${it.title} down`}>↓</button>
                 <button onClick={() => onRemove(idx)} className="px-1.5 text-text-faint hover:text-red" aria-label={`Remove ${it.title}`}>✕</button>
               </span>
             )}

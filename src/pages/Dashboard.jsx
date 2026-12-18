@@ -91,11 +91,11 @@ function StatCard({ label, value, accent }) {
 }
 
 const STATUS_STYLES = {
-  draft: 'bg-white/10 text-text-soft',
+  draft: 'bg-text/10 text-text-soft',
   submitted: 'bg-amber/15 text-amber',
   approved: 'bg-wire/15 text-wire',
   published: 'bg-wire/15 text-wire',
-  archived: 'bg-white/5 text-text-faint',
+  archived: 'bg-text/5 text-text-faint',
 }
 
 function StatusBadge({ status }) {

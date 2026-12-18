@@ -5,11 +5,11 @@ import { useAuth } from '../contexts/AuthContext'
 import PublicationDestinations from '../components/PublicationDestinations'
 
 const STATUS_STYLES = {
-  draft: 'bg-white/10 text-text-soft',
+  draft: 'bg-text/10 text-text-soft',
   submitted: 'bg-amber/15 text-amber',
   approved: 'bg-wire/15 text-wire',
   published: 'bg-wire/15 text-wire',
-  archived: 'bg-white/5 text-text-faint',
+  archived: 'bg-text/5 text-text-faint',
 }
 
 // Uganda is UTC+3 all year. A schedule is always chosen and shown in Uganda time, whatever time zone the device is set to.
@@ -499,7 +499,7 @@ export default function Drafts() {
               </div>
 
               {scheduleDraftId === item.id && (
-                <div className="px-4 pb-4 bg-white/[0.02] space-y-3">
+                <div className="px-4 pb-4 bg-text/[0.02] space-y-3">
                   <div>
                     <div className="text-xs text-text-faint mb-1.5">When should it go live? (Uganda time)</div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -530,7 +530,7 @@ export default function Drafts() {
               )}
 
               {reviewingId === item.id && (
-                <div className="px-4 pb-4 bg-white/[0.02]">
+                <div className="px-4 pb-4 bg-text/[0.02]">
                   <div className="mb-3 border border-line rounded-md p-3">
                     <div className="text-xs font-medium mb-2">Publication destinations</div>
                     <PublicationDestinations value={reviewDestinations} onChange={setReviewDestinations} />

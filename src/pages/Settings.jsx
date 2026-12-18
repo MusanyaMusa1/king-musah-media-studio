@@ -194,7 +194,7 @@ export default function Settings() {
           <div className="border border-line rounded-lg p-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-medium">Auto Publish</h3>
-              <span className={`text-[11px] uppercase tracking-wide px-2 py-1 rounded ${settings.auto_publish_enabled ? 'bg-amber/15 text-amber' : 'bg-white/10 text-text-faint'}`}>{settings.auto_publish_enabled ? 'Enabled' : 'Off'}</span>
+              <span className={`text-[11px] uppercase tracking-wide px-2 py-1 rounded ${settings.auto_publish_enabled ? 'bg-amber/15 text-amber' : 'bg-text/10 text-text-faint'}`}>{settings.auto_publish_enabled ? 'Enabled' : 'Off'}</span>
             </div>
             <Toggle checked={settings.auto_publish_enabled} onChange={(v) => update('auto_publish_enabled', v)} disabled={!isAdmin} label="Publish eligible automatic drafts when the review window ends" description={`Only automatic BBC News and BBC Africa drafts that nobody has edited, commented on, returned or scheduled qualify, and only while the source story is under 7 days old. At most ${AUTO_PUBLISH_DAILY_LIMIT} stories are published per day.`} />
             <div>
@@ -212,7 +212,7 @@ export default function Settings() {
           <div className="border border-line rounded-lg p-4 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <h3 className="font-medium">Auto Delete</h3>
-              <span className={`text-[11px] uppercase tracking-wide px-2 py-1 rounded ${settings.auto_delete_enabled ? 'bg-amber/15 text-amber' : 'bg-white/10 text-text-faint'}`}>{settings.auto_delete_enabled ? 'Enabled' : 'Off'}</span>
+              <span className={`text-[11px] uppercase tracking-wide px-2 py-1 rounded ${settings.auto_delete_enabled ? 'bg-amber/15 text-amber' : 'bg-text/10 text-text-faint'}`}>{settings.auto_delete_enabled ? 'Enabled' : 'Off'}</span>
             </div>
             <Toggle checked={settings.auto_delete_enabled} onChange={(v) => update('auto_delete_enabled', v)} disabled={!isAdmin} label="Permanently delete automatic drafts that nobody used" description="Only automatic drafts that nobody has edited, commented on, scheduled or published are deleted, for good. Drafts written by people, and anything submitted, approved, scheduled or published, are never touched. Each deletion is recorded in the audit log." />
             <div>

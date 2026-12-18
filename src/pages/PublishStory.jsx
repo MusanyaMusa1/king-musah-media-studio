@@ -991,7 +991,7 @@ function LibraryPicker({ onPick, onClose }) {
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-display text-2xl">Media Library</h2>
-          <button type="button" onClick={onClose} className="text-text-faint hover:text-white text-sm">
+          <button type="button" onClick={onClose} className="text-text-faint hover:text-text text-sm">
             Close
           </button>
         </div>
@@ -1046,7 +1046,7 @@ function PreviewModal({ form, onClose }) {
           <span className="inline-block bg-red text-white text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded">
             {form.category || 'news'}
           </span>
-          <button onClick={onClose} className="text-text-faint hover:text-white text-sm">
+          <button onClick={onClose} className="text-text-faint hover:text-text text-sm">
             Close
           </button>
         </div>

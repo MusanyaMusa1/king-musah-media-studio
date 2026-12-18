@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient'
 const ROLE_STYLES = {
   admin: 'bg-red/15 text-red',
   editor: 'bg-amber/15 text-amber',
-  reporter: 'bg-white/10 text-text-soft',
+  reporter: 'bg-text/10 text-text-soft',
 }
 
 export default function Users() {

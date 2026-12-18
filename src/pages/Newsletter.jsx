@@ -14,7 +14,7 @@ const STATUS_TABS = [
 const STATUS_STYLES = {
   active: 'bg-wire/15 text-wire',
   pending: 'bg-amber/15 text-amber',
-  unsubscribed: 'bg-white/5 text-text-faint',
+  unsubscribed: 'bg-text/5 text-text-faint',
 }
 
 // A spreadsheet treats a cell starting with = + - @ as a formula, which someone could abuse
@@ -229,9 +229,9 @@ export default function Newsletter() {
                   {r.phone && <div className="text-xs text-text-faint font-mono">{r.phone}</div>}
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
-                  {r.wants_weekly && <span className="px-2 py-0.5 rounded bg-white/10 text-text-soft">Weekly</span>}
-                  {r.wants_monthly && <span className="px-2 py-0.5 rounded bg-white/10 text-text-soft">Monthly</span>}
-                  {r.marketing_opt_in && <span className="px-2 py-0.5 rounded bg-white/5 text-text-faint">Offers</span>}
+                  {r.wants_weekly && <span className="px-2 py-0.5 rounded bg-text/10 text-text-soft">Weekly</span>}
+                  {r.wants_monthly && <span className="px-2 py-0.5 rounded bg-text/10 text-text-soft">Monthly</span>}
+                  {r.marketing_opt_in && <span className="px-2 py-0.5 rounded bg-text/5 text-text-faint">Offers</span>}
                 </div>
                 <span
                   className={`text-[11px] font-mono uppercase tracking-wide px-2 py-1 rounded ${STATUS_STYLES[r.status] || ''}`}
