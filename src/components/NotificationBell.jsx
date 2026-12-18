@@ -77,8 +77,8 @@ export default function NotificationBell() {
               <button
                 key={n.id}
                 onClick={() => handleClick(n)}
-                className={`w-full text-left px-4 py-3 border-b border-line last:border-0 hover:bg-white/[0.03] transition-colors ${
-                  !n.read ? 'bg-white/[0.02]' : ''
+                className={`w-full text-left px-4 py-3 border-b border-line last:border-0 hover:bg-text/[0.03] transition-colors ${
+                  !n.read ? 'bg-text/[0.02]' : ''
                 }`}
               >
                 <div className="flex items-start gap-2">

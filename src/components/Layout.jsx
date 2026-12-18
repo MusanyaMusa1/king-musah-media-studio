@@ -68,8 +68,8 @@ export default function Layout({ children }) {
               className={({ isActive }) =>
                 `block px-5 py-2.5 text-sm transition-colors ${
                   isActive
-                    ? 'text-white bg-white/[0.06] border-l-2 border-red font-medium'
-                    : 'text-text-soft border-l-2 border-transparent hover:text-white hover:bg-white/[0.03]'
+                    ? 'text-text bg-red/10 border-l-2 border-red font-semibold'
+                    : 'text-text-soft border-l-2 border-transparent hover:text-text hover:bg-text/[0.03]'
                 }`
               }
             >
