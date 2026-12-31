@@ -77,6 +77,7 @@ async function prepareImage(file) {
 const emptyForm = {
   title: '',
   category: 'news',
+  extra_categories: [],
   language: 'en',
   author_type: 'individual',
   author_name: '',
@@ -143,6 +144,7 @@ export default function PublishStory() {
         setForm({
           title: data.title || '',
           category: data.category || 'news',
+          extra_categories: data.extra_categories || [],
           language: data.language || 'en',
           author_type: data.author_type || 'individual',
           author_name: data.author_type === 'newsdesk' ? '' : data.author_name || '',
@@ -301,6 +303,16 @@ export default function PublishStory() {
     setForm((f) => (f.image_source_url ? { ...f, image_source_url: '', image_credit: '', image_credit_url: '', image_license: '', image_license_url: '', image_is_illustrative: false } : f))
   }
 
+  // Up to two extra categories. Sport is always the main category, so ticking it swaps it with the main one.
+  function toggleExtra(c) {
+    setForm((f) => {
+      if (f.extra_categories.includes(c)) return { ...f, extra_categories: f.extra_categories.filter((x) => x !== c) }
+      if (f.extra_categories.length >= 2) return f
+      if (c === 'sports') return { ...f, category: 'sports', extra_categories: [...f.extra_categories, f.category] }
+      return { ...f, extra_categories: [...f.extra_categories, c] }
+    })
+  }
+
   async function saveDraft(status) {
     if (pictureBusy) {
       setNotice('Please wait a moment: the photo is still being saved with this draft.')
@@ -317,6 +329,7 @@ export default function PublishStory() {
       slug: slugify(form.title) || null,
       title: form.title,
       category: form.category,
+      extra_categories: form.extra_categories.filter((c) => c !== form.category),
       language: form.language,
       author_type: form.author_type,
       author_name: authorName,
@@ -612,7 +625,16 @@ export default function PublishStory() {
           <Field label="Category">
             <select
               value={form.category}
-              onChange={(e) => update('category', e.target.value)}
+              onChange={(e) => {
+                const main = e.target.value
+                setForm((f) => {
+                  const extras = f.extra_categories.filter((x) => x !== main)
+                  // Sport must stay the main category, even if another one is picked here.
+                  if (main !== 'sports' && extras.includes('sports'))
+                    return { ...f, category: 'sports', extra_categories: [...extras.filter((x) => x !== 'sports'), main] }
+                  return { ...f, category: main, extra_categories: extras }
+                })
+              }}
               className={inputClass()}
             >
               {CATEGORIES.map((c) => (
@@ -622,6 +644,23 @@ export default function PublishStory() {
               ))}
             </select>
           </Field>
+
+          <div className="col-span-2">
+            <p className="text-sm font-medium mb-1">Also show in (up to 2)</p>
+            <div className="flex flex-wrap gap-4">
+              {CATEGORIES.filter((c) => c !== form.category).map((c) => (
+                <label key={c} className="flex items-center gap-1 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={form.extra_categories.includes(c)}
+                    disabled={!form.extra_categories.includes(c) && form.extra_categories.length >= 2}
+                    onChange={() => toggleExtra(c)}
+                  />
+                  {c[0].toUpperCase() + c.slice(1)}
+                </label>
+              ))}
+            </div>
+          </div>
 
           <Field label="Language">
             <select
