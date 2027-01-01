@@ -13,6 +13,7 @@ const SOCIAL = [
 
 const DEFAULTS = {
   auto_publish_enabled: false,
+  auto_publish_local_enabled: false,
   auto_publish_review_hours: 4,
   auto_publish_destinations: ['website'],
   auto_delete_enabled: false,
@@ -79,7 +80,7 @@ export default function Settings() {
             : DEFAULTS.scheduled_publication_default_destinations,
         })
       }
-      if (!error && data) setSaved({ auto_publish_enabled: !!data.auto_publish_enabled, auto_delete_enabled: !!data.auto_delete_enabled })
+      if (!error && data) setSaved({ auto_publish_local_enabled: !!data.auto_publish_local_enabled, auto_publish_enabled: !!data.auto_publish_enabled, auto_delete_enabled: !!data.auto_delete_enabled })
       setLoading(false)
       if (error) {
         setNotice(`Couldn't load settings: ${error.message}`)
@@ -119,6 +120,9 @@ export default function Settings() {
       const where = social.length ? `the website and ${social.join(', ')}` : 'the website only'
       if (!window.confirm(`Turn ON Auto Publish?\n\nAutomatic BBC News and BBC Africa drafts that nobody has edited will be published ${hours} hours after they are created, to ${where}. At most ${AUTO_PUBLISH_DAILY_LIMIT} stories a day.\n\nA story an editor edits, comments on, returns or schedules is never published automatically.`)) return
     }
+    if (settings.auto_publish_local_enabled && !saved.auto_publish_local_enabled) {
+      if (!window.confirm(`Turn ON Auto Publish for local news?\n\nLocal AI drafts with no concern noted, from the last 2 days, will be published without an editor reading them first.`)) return
+    }
     if (settings.auto_delete_enabled && !saved.auto_delete_enabled) {
       if (!window.confirm(`Turn ON Auto Delete?\n\nAutomatic drafts that nobody has edited, scheduled or published will be PERMANENTLY DELETED ${days} days after they are created. This cannot be undone. A record of each deleted draft is kept in the audit log.`)) return
     }
@@ -132,6 +136,7 @@ export default function Settings() {
       default_category: settings.default_category,
       default_language: settings.default_language,
       auto_publish_enabled: !!settings.auto_publish_enabled,
+      auto_publish_local_enabled: !!settings.auto_publish_local_enabled,
       auto_publish_review_hours: Number(settings.auto_publish_review_hours),
       auto_publish_destinations: autoDestinations,
       auto_delete_enabled: !!settings.auto_delete_enabled,
@@ -146,7 +151,7 @@ export default function Settings() {
       setNoticeBad(true)
       return
     }
-    setSaved({ auto_publish_enabled: !!settings.auto_publish_enabled, auto_delete_enabled: !!settings.auto_delete_enabled })
+    setSaved({ auto_publish_local_enabled: !!settings.auto_publish_local_enabled, auto_publish_enabled: !!settings.auto_publish_enabled, auto_delete_enabled: !!settings.auto_delete_enabled })
     setSettings((current) => ({ ...current, auto_publish_destinations: autoDestinations, scheduled_publication_default_destinations: scheduledDestinations }))
     setNotice('Settings saved. The automatic worker reads these every few minutes.')
   }
@@ -197,6 +202,7 @@ export default function Settings() {
               <span className={`text-[11px] uppercase tracking-wide px-2 py-1 rounded ${settings.auto_publish_enabled ? 'bg-amber/15 text-amber' : 'bg-text/10 text-text-faint'}`}>{settings.auto_publish_enabled ? 'Enabled' : 'Off'}</span>
             </div>
             <Toggle checked={settings.auto_publish_enabled} onChange={(v) => update('auto_publish_enabled', v)} disabled={!isAdmin} label="Publish eligible automatic drafts when the review window ends" description={`Only automatic BBC News and BBC Africa drafts that nobody has edited, commented on, returned or scheduled qualify, and only while the source story is under 7 days old. At most ${AUTO_PUBLISH_DAILY_LIMIT} stories are published per day.`} />
+            <Toggle checked={settings.auto_publish_local_enabled} onChange={(v) => update('auto_publish_local_enabled', v)} disabled={!isAdmin} label="Also publish local news drafts by itself" description="Separate from the switch above. Drafts where the AI noted a concern still wait for an editor. The review window, destinations and daily limit below are shared." />
             <div>
               <label className="block text-xs text-text-faint mb-1.5">Review window (hours)</label>
               <input type="number" min="1" max="72" step="1" disabled={!isAdmin} value={settings.auto_publish_review_hours} onChange={(e) => update('auto_publish_review_hours', e.target.value)} className="w-32 bg-paper border border-line rounded-md px-3 py-2 text-sm disabled:opacity-50" />
