@@ -147,7 +147,7 @@ export default function Newsletter() {
     <div className="max-w-5xl">
       <h1 className="font-display text-3xl mb-1">Newsletter</h1>
       <p className="text-text-soft text-sm mb-6">
-        People who signed up on the website. Everyone is on the free period until 31 December 2026. A person is
+        People who signed up on the website. The newsletter is free until further notice. A person is
         only emailed after they click the confirmation link.
       </p>
 
