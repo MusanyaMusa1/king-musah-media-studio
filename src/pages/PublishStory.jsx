@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
 import { useAuth } from '../contexts/AuthContext'
 import PublicationDestinations from '../components/PublicationDestinations'
+import ListItems from '../components/ListItems'
 
 const CATEGORIES = ['news', 'politics', 'entertainment', 'sports', 'business', 'international']
 
@@ -97,6 +98,7 @@ const emptyForm = {
   content: '',
   tags: '',
   video_url: '',
+  list_items: [],
 }
 
 export default function PublishStory() {
@@ -164,6 +166,7 @@ export default function PublishStory() {
           content: data.content || '',
           tags: (data.tags || []).join(', '),
           video_url: data.video_url || '',
+          list_items: (data.list_items || []).map((it, i) => ({ ...it, key: it.key || `saved-${i}` })),
         })
         setIsLive(!!data.published_at)
         setIsAutomated(data.is_automated === true)
@@ -342,6 +345,7 @@ export default function PublishStory() {
       content: form.content,
       tags: form.tags.split(',').map((t) => t.trim()).filter(Boolean),
       video_url: form.video_url.trim() || null,
+      list_items: form.list_items.filter((it) => it.heading || it.text || it.image_path || it.image || it.video_url),
       status,
     }
 
@@ -858,6 +862,17 @@ export default function PublishStory() {
           )}
         </Field>
 
+        <ListItems
+          items={form.list_items}
+          onChange={(change) => setForm((f) => ({ ...f, list_items: change(f.list_items) }))}
+          userId={user?.id}
+          prepareImage={prepareImage}
+          toBytes={base64ToBytes}
+        />
+
+        <details className="border border-line rounded-lg p-4" open={!!(form.image_credit || form.image_credit_url || form.image_license || form.image_is_illustrative || form.video_url) || undefined}>
+          <summary className="text-sm font-medium cursor-pointer">More options: photo credit, video</summary>
+          <div className="mt-4 space-y-4">
         <div className="border border-line rounded-lg p-4 space-y-3">
           <div className="text-sm font-medium">Photo credit</div>
           <p className="text-xs text-text-faint">Shown in small print under the photo. Always credit a photographer when the licence asks for it.</p>
@@ -895,6 +910,8 @@ export default function PublishStory() {
             placeholder="https://youtube.com/watch?v=..."
           />
         </Field>
+          </div>
+        </details>
       </div>
 
       {!isLive && (
